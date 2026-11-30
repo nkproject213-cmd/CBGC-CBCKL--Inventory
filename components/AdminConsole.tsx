@@ -202,7 +202,7 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
             </div><span style={{fontSize:11,color:"var(--muted)"}}>빈 칸은 기존 값 유지 · 현재 {org} 전체 물품에 적용</span></div><button className="btn primary" onClick={openNew}><Plus size={16}/> 물품 등록</button></div>
           </div>
           <p style={{fontSize:12,color:"var(--muted)",margin:"0 0 12px"}}>엑셀은 관리번호 기준으로 입력한 값만 수정합니다. 취득일자 + 내용연수 도래 시 상태가 자동으로 ‘내용연수 경과’로 바뀝니다.</p>
-          <div className="card"><div className="toolbar">
+          <div className="card"><div className="toolbar inventory-toolbar">
             <input className="input" style={{maxWidth:340}} placeholder="관리번호, 품명, 장소, 책임자 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
             <select className="select" style={{maxWidth:220}} value={type} onChange={e=>setType(e.target.value)}><option value="">전체 물품유형</option>{allTypes.map(t=><option key={t}>{t}</option>)}</select>
             <select className="select" style={{maxWidth:170}} value={sortKey} onChange={e=>setSortKey(e.target.value as SortKey)}><option value="default">기본 정렬</option><option value="management_no">관리번호</option><option value="item_name">품명</option><option value="item_type">물품유형</option><option value="acquired_date">취득일자</option><option value="storage_location">보관장소</option><option value="manager_main">관리책임자(정)</option><option value="updated_at">수정일</option></select>

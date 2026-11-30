@@ -10,6 +10,7 @@
   --muted: #6b7280;
   --danger: #dc2626;
   --shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+  --admin-topbar-height: 68px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
@@ -60,7 +61,7 @@ a { color: inherit; text-decoration: none; }
 .current-org span { display: block; color: var(--muted); font-size: 11px; font-weight: 800; margin-bottom: 3px; }
 .current-org strong { color: var(--primary); }
 .main { margin-left: 264px; width: calc(100% - 264px); }
-.topbar { height: 68px; position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 0 28px; }
+.topbar { height: var(--admin-topbar-height); position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 0 28px; }
 .topbar h1 { font-size: 20px; margin: 0; }
 .badge { display: inline-flex; padding: 7px 10px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 12%, #fff); color: var(--primary-dark); font-size: 12px; font-weight: 900; }
 .content { padding: 28px; }
@@ -75,6 +76,18 @@ a { color: inherit; text-decoration: none; }
 .stat:after { content: ""; display: block; width: 36px; height: 4px; border-radius: 999px; background: var(--primary); margin-top: 14px; }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 16px; }
 .toolbar .grow { flex: 1; }
+.inventory-toolbar {
+  position: sticky;
+  top: var(--admin-topbar-height);
+  z-index: 10;
+  background: var(--card);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 1px 0 var(--border), 0 6px 12px rgba(15, 23, 42, .04);
+  max-height: calc((100dvh - var(--admin-topbar-height)) * .5);
+  overflow: auto;
+}
+/* Download dialogs rendered inside the toolbar must cover the app chrome. */
+.inventory-toolbar:has(.modal-backdrop) { z-index: 40; }
 .table-wrap { overflow: auto; }
 table { width: 100%; min-width: 1050px; border-collapse: collapse; }
 th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; font-size: 13px; }
