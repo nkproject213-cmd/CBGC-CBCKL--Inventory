@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS inventory_items (
   management_no TEXT NOT NULL,
   item_type TEXT NOT NULL,
   acquired_date DATE,
+  survey_date DATE,
   acquired_date_text TEXT,
   useful_life_years_text TEXT,
   quantity_text TEXT,

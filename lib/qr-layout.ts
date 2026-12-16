@@ -4,12 +4,40 @@ export const LABEL_HEIGHT = 30.1;
 export const BLOCK_KEYS = ["qr", "image", "info"] as const;
 export type BlockKey = typeof BLOCK_KEYS[number];
 export type Box = { x: number; y: number; width: number; height: number };
-export const FIELD_KEYS = ["item_name", "management_no", "specification", "acquired_date", "storage_location", "manager_main", "manager_sub"] as const;
+export const FIELD_KEYS = ["item_name", "management_no", "specification", "acquired_date", "storage_location", "manager_main", "manager_sub", "survey_date"] as const;
 export type FieldKey = typeof FIELD_KEYS[number];
 export const FIELD_NAMES: Record<FieldKey, string> = {
   item_name: "품명", management_no: "관리번호", specification: "규격", acquired_date: "취득일자",
-  storage_location: "위치", manager_main: "관리책임자(정)", manager_sub: "관리책임자(부)",
+  storage_location: "위치", manager_main: "관리책임(정)", manager_sub: "관리책임(부)", survey_date: "조사 일자",
 };
+const RESPONSIBILITY_FIELDS: readonly FieldKey[] = ["manager_main", "manager_sub", "survey_date"];
+/** Version 1 settings used seven fields before survey dates were added. */
+function normalizeFieldOrder(input: unknown): FieldKey[] {
+  const legacyKeys = FIELD_KEYS.filter(key => key !== "survey_date");
+  const expected: readonly FieldKey[] = Array.isArray(input) && input.length === legacyKeys.length ? legacyKeys : FIELD_KEYS;
+  if (!Array.isArray(input) || input.length !== expected.length || new Set(input).size !== expected.length || !expected.every(key => input.includes(key))) {
+    throw new Error("정보에는 지정한 8개 항목이 각각 한 번씩 있어야 합니다.");
+  }
+  const order: FieldKey[] = [];
+  let addedResponsibilities = false;
+  for (const key of input as FieldKey[]) {
+    if (key === "survey_date") continue;
+    if (key === "manager_main" || key === "manager_sub") {
+      if (!addedResponsibilities) order.push(...RESPONSIBILITY_FIELDS);
+      addedResponsibilities = true;
+    } else order.push(key);
+  }
+  return order;
+}
+/** The paired managers and the survey row always move together. */
+export function informationGroups(order: readonly FieldKey[]): FieldKey[][] {
+  return normalizeFieldOrder(order).flatMap(key => key === "manager_main" ? [[...RESPONSIBILITY_FIELDS]] : key === "manager_sub" || key === "survey_date" ? [] : [[key]]);
+}
+export function moveInformationGroup(order: readonly FieldKey[], index: number, direction: -1 | 1): FieldKey[] {
+  const groups = informationGroups(order), next = index + direction;
+  if (index >= 0 && index < groups.length && next >= 0 && next < groups.length) [groups[index], groups[next]] = [groups[next], groups[index]];
+  return groups.flat();
+}
 export type QrLayout = {
   version: 1;
   qr: Box;
@@ -76,11 +104,10 @@ export function parseLayout(input: unknown): QrLayout {
   if (typeof m.enabled !== "boolean" || (m.source !== "custom" && m.source !== "item") || typeof t.borders !== "boolean") throw new Error("이미지·표 설정을 확인해 주세요.");
   const url = safeImageUrl(m.url);
   if (m.url != null && m.url !== "" && (!url || typeof m.url !== "string" || m.url.length > 2048)) throw new Error("유효한 HTTPS 이미지 주소가 필요합니다.");
-  const order = t.order;
-  if (!Array.isArray(order) || order.length !== FIELD_KEYS.length || new Set(order).size !== FIELD_KEYS.length || !order.every(k => typeof k === "string" && FIELD_KEYS.includes(k as FieldKey))) throw new Error("정보에는 지정한 7개 항목이 각각 한 번씩 있어야 합니다.");
+  const order = normalizeFieldOrder(t.order);
   const result: QrLayout = {
     version: 1, qr: box(q), image: { ...box(m), enabled: m.enabled, source: m.source, url },
-    info: { ...box(t), fontSize: num(t, "fontSize", 5, 12), labelWidth: num(t, "labelWidth", 8, 35), borders: t.borders, order: order as FieldKey[] },
+    info: { ...box(t), fontSize: num(t, "fontSize", 5, 12), labelWidth: num(t, "labelWidth", 8, 35), borders: t.borders, order },
   };
   const issues = layoutIssues(result);
   if (issues.length) throw new Error(issues.join(" "));
@@ -101,7 +128,7 @@ export function escapeLayoutText(value: unknown): string {
 export function fieldValue(item: LabelData, key: FieldKey): string {
   const value: unknown = item[key];
   if (value == null || value === "") return "-";
-  if (key === "acquired_date" && value instanceof Date) return Number.isNaN(value.getTime()) ? "-" : value.toISOString().slice(0, 10);
+  if ((key === "acquired_date" || key === "survey_date") && value instanceof Date) return Number.isNaN(value.getTime()) ? "-" : value.toISOString().slice(0, 10);
   return String(value).trim() || "-";
 }
 export function imageFor(item: LabelData, layout: QrLayout): string | null {
@@ -109,7 +136,12 @@ export function imageFor(item: LabelData, layout: QrLayout): string | null {
 }
 export function informationHtml(item: LabelData, layout: QrLayout): string {
   const { info } = layout;
-  return `<div class="ql-table ${info.borders ? "ql-bordered" : ""}" data-font="${info.fontSize}" style="--ql-key:${info.labelWidth}mm">${info.order.map(key => `<div class="ql-row"><b class="ql-key">${FIELD_NAMES[key]}</b><span class="ql-value">${escapeLayoutText(fieldValue(item, key))}</span></div>`).join("")}</div>`;
+  const managerKeyWidth = Math.min(info.labelWidth, (info.width - (info.borders ? .3 : 0)) * .305);
+  const cells = (key: FieldKey) => `<b class="ql-key">${FIELD_NAMES[key]}</b><span class="ql-value" data-field="${key}">${escapeLayoutText(fieldValue(item, key))}</span>`;
+  const rows = informationGroups(info.order).map(group => group[0] === "manager_main"
+    ? `<div class="ql-row ql-managers">${cells("manager_main")}${cells("manager_sub")}</div><div class="ql-row ql-survey">${cells("survey_date")}</div>`
+    : `<div class="ql-row">${cells(group[0])}</div>`).join("");
+  return `<div class="ql-table ${info.borders ? "ql-bordered" : ""}" data-font="${info.fontSize}" style="--ql-key:${info.labelWidth}mm;--ql-manager-key:${managerKeyWidth}mm">${rows}</div>`;
 }
 export const LABEL_CSS = `
 .ql-label{position:relative;width:62.7mm;height:30.1mm;background:#fff;color:#111;overflow:hidden;font-family:"Malgun Gothic","Noto Sans CJK KR","Noto Sans KR","Apple SD Gothic Neo",Arial,sans-serif;box-sizing:border-box}
@@ -118,8 +150,11 @@ export const LABEL_CSS = `
 .ql-image{display:flex;align-items:center;justify-content:center}.ql-image img{width:100%;height:100%;object-fit:contain;display:block}
 .ql-table{height:100%;display:grid;grid-template-rows:repeat(7,minmax(0,1fr));min-width:0;min-height:0}
 .ql-row{display:grid;grid-template-columns:var(--ql-key) minmax(0,1fr);align-items:stretch;min-width:0;min-height:0}
+.ql-managers{grid-template-columns:var(--ql-manager-key) minmax(0,1fr) var(--ql-manager-key) minmax(0,1fr)}
 .ql-key,.ql-value{margin:0;display:flex;align-items:center;min-width:0;min-height:0;padding:.2mm .35mm;line-height:1.08;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.ql-managers .ql-value,.ql-survey .ql-value{white-space:nowrap}
 .ql-key{font-weight:700;white-space:nowrap}.ql-bordered{border:.15mm solid #222}.ql-bordered .ql-row:not(:last-child){border-bottom:.15mm solid #222}.ql-bordered .ql-key{border-right:.15mm solid #222}
+.ql-bordered .ql-managers .ql-value:first-of-type{border-right:.15mm solid #222}
 `;
 /** Intentionally self-contained: the exact same fitter is embedded in printed HTML. */
 export function fitInformation(root: ParentNode): string[] {

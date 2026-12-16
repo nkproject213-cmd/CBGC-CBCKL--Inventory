@@ -68,6 +68,14 @@ a { color: inherit; text-decoration: none; }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .page-head h2 { margin: 0; font-size: 24px; }
 .page-head p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.inventory-page-head { flex-wrap: wrap; }
+.inventory-bulk-actions { align-items: flex-start; gap: 12px; }
+.inventory-bulk-group { display: flex; flex-direction: column; gap: 5px; max-width: 100%; }
+.inventory-bulk-help { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.inventory-survey-controls { align-items: center; }
+.inventory-survey-controls > label { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.inventory-survey-controls > .input { width: 158px; }
+.inventory-bulk-notice { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 13px; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
 .stat { padding: 18px; }

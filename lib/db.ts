@@ -1,5 +1,5 @@
 import "server-only";
-import { isPhotoUrl, isTextFieldValue, type FlexibleField } from "./flexible-fields";
+import { isPhotoUrl, isStoredDate, isTextFieldValue, type FlexibleField } from "./flexible-fields";
 import { normalizePurchasePrice } from "./purchase-price";
 import { neon } from "@neondatabase/serverless";
 import type { InventoryItem, Organization, PublicInventoryItem } from "@/lib/types";
@@ -26,6 +26,7 @@ async function ensureSchema(sql: SqlClient) {
           management_no TEXT NOT NULL,
           item_type TEXT NOT NULL,
           acquired_date DATE,
+          survey_date DATE,
           item_name TEXT NOT NULL,
           purchase_price TEXT,
           useful_life_years INTEGER,
@@ -46,6 +47,7 @@ async function ensureSchema(sql: SqlClient) {
           ADD COLUMN IF NOT EXISTS quantity INTEGER CHECK (quantity >= 0),
           ADD COLUMN IF NOT EXISTS item_status TEXT,
           ADD COLUMN IF NOT EXISTS model_name TEXT,
+          ADD COLUMN IF NOT EXISTS survey_date DATE,
           ADD COLUMN IF NOT EXISTS life_expiry_auto BOOLEAN NOT NULL DEFAULT FALSE,
           ADD COLUMN IF NOT EXISTS status_before_life_expiry TEXT,
           ADD COLUMN IF NOT EXISTS acquired_date_text TEXT,
@@ -69,8 +71,9 @@ async function ensureSchema(sql: SqlClient) {
 }
 function normalizeRows<T>(rows: unknown): T[] { return rows as T[]; }
 
-type StoredItem = Omit<InventoryItem, "acquired_date"> & {
+type StoredItem = Omit<InventoryItem, "acquired_date" | "survey_date"> & {
   acquired_date: string | Date | null;
+  survey_date?: string | Date | null;
   acquired_date_text: string | null;
   useful_life_years_text: string | null;
   quantity_text: string | null;
@@ -79,6 +82,7 @@ function inventoryRows(rows: unknown): InventoryItem[] {
   return normalizeRows<StoredItem>(rows).map(({ acquired_date_text, useful_life_years_text, quantity_text, ...item }) => ({
     ...item,
     acquired_date: item.acquired_date instanceof Date ? item.acquired_date.toISOString().slice(0, 10) : (item.acquired_date ?? acquired_date_text),
+    survey_date: item.survey_date instanceof Date ? item.survey_date.toISOString().slice(0, 10) : (item.survey_date ?? null),
     useful_life_years: item.useful_life_years ?? useful_life_years_text,
     quantity: item.quantity ?? quantity_text,
     photo_url: isPhotoUrl(item.photo_url) ? item.photo_url : null,
@@ -114,7 +118,8 @@ export async function listItems(org: Organization, q = "", type = "") {
   await sql.query(SYNC_LIFE_STATUS_SQL, [org, null]);
   const query = `%${q.trim()}%`;
   const rows = await sql`
-    SELECT inventory_items.*, TO_CHAR(acquired_date, 'YYYY-MM-DD') AS acquired_date
+    SELECT inventory_items.*, TO_CHAR(acquired_date, 'YYYY-MM-DD') AS acquired_date,
+      TO_CHAR(survey_date, 'YYYY-MM-DD') AS survey_date
     FROM inventory_items
     WHERE organization = ${org}
       AND (${q.trim()} = '' OR (
@@ -135,7 +140,8 @@ export async function getItem(id: string) {
   const sql = sqlClient();
   await ensureSchema(sql);
   await sql.query(SYNC_LIFE_STATUS_SQL, [null, id]);
-  const rows = await sql`SELECT inventory_items.*, TO_CHAR(acquired_date, 'YYYY-MM-DD') AS acquired_date FROM inventory_items WHERE id = ${id} LIMIT 1`;
+  const rows = await sql`SELECT inventory_items.*, TO_CHAR(acquired_date, 'YYYY-MM-DD') AS acquired_date,
+    TO_CHAR(survey_date, 'YYYY-MM-DD') AS survey_date FROM inventory_items WHERE id = ${id} LIMIT 1`;
   return inventoryRows(rows)[0] ?? null;
 }
 export async function getPublicItem(publicId: string) {
@@ -158,13 +164,13 @@ export async function createItem(data: Omit<InventoryItem, "id" | "public_id" | 
   await sql`
     INSERT INTO inventory_items (
       id, public_id, organization, manager_main, manager_sub, management_no,
-      item_type, acquired_date, item_name, model_name, purchase_price, useful_life_years,
+      item_type, acquired_date, survey_date, item_name, model_name, purchase_price, useful_life_years,
       storage_location, accessories, specification, classification_no,
       identification_no, photo_url, unit, quantity, item_status,
       acquired_date_text, useful_life_years_text, quantity_text, photo_url_text
     ) VALUES (
       ${id}, ${publicId}, ${data.organization}, ${data.manager_main}, ${data.manager_sub}, ${data.management_no},
-      ${data.item_type}, ${parts.date.value}, ${data.item_name}, ${data.model_name ?? null}, ${data.purchase_price}, ${parts.life.value},
+      ${data.item_type}, ${parts.date.value}, ${data.survey_date ?? null}, ${data.item_name}, ${data.model_name ?? null}, ${data.purchase_price}, ${parts.life.value},
       ${data.storage_location}, ${data.accessories}, ${data.specification}, ${data.classification_no},
       ${data.identification_no}, ${parts.photo.value}, ${data.unit ?? null}, ${parts.quantity.value}, ${data.item_status ?? null},
       ${parts.date.note}, ${parts.life.note}, ${parts.quantity.note}, ${parts.photo.note}
@@ -187,6 +193,7 @@ export async function updateItem(id: string, data: Omit<InventoryItem, "id" | "p
       item_type = ${data.item_type},
       acquired_date = ${parts.date.value},
       acquired_date_text = ${parts.date.note},
+      survey_date = CASE WHEN ${data.survey_date === undefined} THEN survey_date ELSE ${data.survey_date ?? null}::date END,
       item_name = ${data.item_name},
       model_name = ${data.model_name ?? null},
       purchase_price = ${data.purchase_price},
@@ -237,6 +244,17 @@ export async function updateManagersForOrg(org: Organization, managerMain: strin
   else if (managerMain) rows = await sql`UPDATE inventory_items SET manager_main = ${managerMain}, updated_at = NOW() WHERE organization = ${org} RETURNING id`;
   else if (managerSub) rows = await sql`UPDATE inventory_items SET manager_sub = ${managerSub}, updated_at = NOW() WHERE organization = ${org} RETURNING id`;
   else return 0;
+  return normalizeRows<{ id: string }>(rows).length;
+}
+export async function updateSurveyDateForOrg(org: Organization, surveyDate: string) {
+  if (!isStoredDate(surveyDate)) throw new Error("조사 일자는 YYYY-MM-DD 형식의 실제 날짜로 입력해 주세요.");
+  const sql = sqlClient();
+  await ensureSchema(sql);
+  const rows = await sql`
+    UPDATE inventory_items SET survey_date = ${surveyDate}::date, updated_at = NOW()
+    WHERE organization = ${org} AND survey_date IS DISTINCT FROM ${surveyDate}::date
+    RETURNING id
+  `;
   return normalizeRows<{ id: string }>(rows).length;
 }
 export async function deleteItemsForOrg(org: Organization) {

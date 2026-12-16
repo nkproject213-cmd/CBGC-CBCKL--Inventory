@@ -73,7 +73,7 @@ assert.throws(()=>importDate('2025-02-29')); assert.throws(()=>importDate('2025-
 
 // The fake query adapter runs the same parameterized patch payloads and models
 // current-value COALESCE semantics. No production database is written by tests.
-const original = {organization:'CBGC',management_no:key,id:'keep-id',public_id:'keep-qr',item_name:'원래 품명',item_type:'PC',photo_url:'https://example.com/photo.jpg',specification:'원래 규격',quantity:5,purchase_price:4500,storage_location:'이전',updated_at:'old',manager_main:'정',manager_sub:'부'};
+const original = {organization:'CBGC',management_no:key,id:'keep-id',public_id:'keep-qr',item_name:'원래 품명',item_type:'PC',photo_url:'https://example.com/photo.jpg',specification:'원래 규격',quantity:5,purchase_price:4500,storage_location:'이전',updated_at:'old',manager_main:'정',manager_sub:'부',survey_date:'2026-12-17'};
 const db = new Map([['CBGC|'+key,{...original}],['CBCKL|'+key,{...original,organization:'CBCKL'}],['CBGC|OTHER',{...original,management_no:'OTHER'}]]);
 let calls=0;
 async function query(sql,[org,json]) {
@@ -147,7 +147,9 @@ assert.deepEqual(await captureUpdates([markerHeaders,[key,'','  ','','']]),{mana
 // Another editor's change to an absent column is preserved at execution time.
 plan=parse([['관리번호','위치'],[key,'장소3']]);
 db.get('CBGC|'+key).manager_main='동시 수정';
+db.get('CBGC|'+key).survey_date='2026-12-18';
 await executeImport(plan,'CBGC',query); assert.equal(db.get('CBGC|'+key).manager_main,'동시 수정');
+assert.equal(db.get('CBGC|'+key).survey_date,'2026-12-18', 'A concurrently applied survey date survives Excel import');
 const many=Array.from({length:1500},(_,i)=>({row:i+2,management_no:'M-'+i,patch:{item_name:'물품'+i,item_type:'PC'}}));
 calls=0; result=await executeImport({updates:[],creates:many,errors:[],skipped:0},'CBGC',query);
 assert.equal(result.created,1500); assert.equal(calls,30);

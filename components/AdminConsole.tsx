@@ -2,7 +2,7 @@
 import ItemPhoto from "@/components/ItemPhoto";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Menu, Plus, Download, Upload, Camera, Users, LogOut, Pencil, QrCode, ExternalLink, Trash2, X } from "lucide-react";
+import { Menu, Plus, Download, Upload, Camera, CalendarDays, Users, LogOut, Pencil, QrCode, ExternalLink, Trash2, X } from "lucide-react";
 import type { InventoryItem, Organization } from "@/lib/types";
 import { compressItemPhoto } from "@/lib/item-photo";
 import { updateItemSelection } from "@/lib/item-selection";
@@ -16,11 +16,11 @@ type SortKey = "default" | "management_no" | "item_name" | "item_type" | "acquir
 type SortDirection = "asc" | "desc";
 type Form = {
   organization: Organization; manager_main: string; manager_sub: string; management_no: string; item_type: string;
-  acquired_date: string; item_name: string; model_name: string; purchase_price: string; useful_life_years: string; storage_location: string;
+  acquired_date: string; survey_date: string; item_name: string; model_name: string; purchase_price: string; useful_life_years: string; storage_location: string;
   accessories: string; specification: string; classification_no: string; identification_no: string; photo_url: string;
   unit: string; quantity: string; item_status: string;
 };
-const emptyForm = (org: Organization): Form => ({ organization: org, manager_main:"",manager_sub:"",management_no:"",item_type:"",acquired_date:"",item_name:"",model_name:"",purchase_price:"",useful_life_years:"",storage_location:"",accessories:"",specification:"",classification_no:"",identification_no:"",photo_url:"",unit:"",quantity:"",item_status:"" });
+const emptyForm = (org: Organization): Form => ({ organization: org, manager_main:"",manager_sub:"",management_no:"",item_type:"",acquired_date:"",survey_date:"",item_name:"",model_name:"",purchase_price:"",useful_life_years:"",storage_location:"",accessories:"",specification:"",classification_no:"",identification_no:"",photo_url:"",unit:"",quantity:"",item_status:"" });
 export default function AdminConsole({ org, section }: { org: Organization; section: Section }) {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,6 +37,11 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
   const [bulkManagerMain, setBulkManagerMain] = useState("");
   const [bulkManagerSub, setBulkManagerSub] = useState("");
   const [bulkManagerSaving, setBulkManagerSaving] = useState(false);
+  const [bulkSurveyDate, setBulkSurveyDate] = useState("");
+  const [bulkSurveySaving, setBulkSurveySaving] = useState(false);
+  const [bulkSurveyNotice, setBulkSurveyNotice] = useState("");
+  const bulkSurveySequence = useRef(0);
+  const reloadItems = useRef<() => Promise<void>>(async () => {});
   const [excelUploading, setExcelUploading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const selectionAnchor = useRef<{ id: string; context: string } | null>(null);
@@ -64,6 +69,7 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
     finally { if (sequence === loadSequence.current) setLoading(false); }
   }
   useEffect(() => {
+    reloadItems.current = load;
     void load();
     const checkDate = () => { if (document.visibilityState === "visible" && loadedDay.current !== koreaToday()) void load(); };
     const timer = window.setInterval(checkDate, 60000);
@@ -71,7 +77,11 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
     return () => { loadSequence.current++; clearInterval(timer); window.removeEventListener("focus", checkDate); document.removeEventListener("visibilitychange", checkDate); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [org, search, type]);
-  useEffect(() => { setForm(emptyForm(org)); setExpiredOnly(false); }, [org]);
+  useEffect(() => {
+    bulkSurveySequence.current++;
+    setForm(emptyForm(org)); setExpiredOnly(false); setBulkSurveyDate(""); setBulkSurveyNotice(""); setBulkSurveySaving(false);
+    return () => { bulkSurveySequence.current++; };
+  }, [org]);
   useEffect(() => { setSelectedIds(new Set()); }, [expiredOnly]);
   useEffect(() => { selectionAnchor.current = null; }, [selectionContext]);
   useEffect(() => {
@@ -97,7 +107,7 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
   function openNew() { setEditing(null); setForm(emptyForm(org)); }
   function openEdit(i: InventoryItem) {
     setEditing(i);
-    setForm({ organization:i.organization, manager_main:i.manager_main||"", manager_sub:i.manager_sub||"", management_no:i.management_no, item_type:i.item_type || "", acquired_date:i.acquired_date || "", item_name:i.item_name, model_name:i.model_name||"", purchase_price:i.purchase_price == null ? "" : String(i.purchase_price), useful_life_years:i.useful_life_years == null ? "" : String(i.useful_life_years), storage_location:i.storage_location||"", accessories:i.accessories||"", specification:i.specification||"", classification_no:i.classification_no||"", identification_no:i.identification_no||"", photo_url:i.photo_url ?? i.photo_url_text ?? "", unit:i.unit||"", quantity:i.quantity == null ? "" : String(i.quantity), item_status:(i.life_expiry_auto ? i.status_before_life_expiry : i.item_status)||"" });
+    setForm({ organization:i.organization, manager_main:i.manager_main||"", manager_sub:i.manager_sub||"", management_no:i.management_no, item_type:i.item_type || "", acquired_date:i.acquired_date || "", survey_date:i.survey_date || "", item_name:i.item_name, model_name:i.model_name||"", purchase_price:i.purchase_price == null ? "" : String(i.purchase_price), useful_life_years:i.useful_life_years == null ? "" : String(i.useful_life_years), storage_location:i.storage_location||"", accessories:i.accessories||"", specification:i.specification||"", classification_no:i.classification_no||"", identification_no:i.identification_no||"", photo_url:i.photo_url ?? i.photo_url_text ?? "", unit:i.unit||"", quantity:i.quantity == null ? "" : String(i.quantity), item_status:(i.life_expiry_auto ? i.status_before_life_expiry : i.item_status)||"" });
   }
   function field<K extends keyof Form>(key: K, value: Form[K]) { setForm(p => ({...p,[key]:value})); }
   async function uploadPhoto(file?: File) {
@@ -113,9 +123,11 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
   }
   async function save() {
     if (!form.management_no.trim()) { alert("관리번호를 입력해 주세요."); return; }
+    if (form.survey_date && !isStoredDate(form.survey_date)) { alert("조사 일자를 올바른 날짜로 입력해 주세요."); return; }
     setSaving(true);
     try {
-      const payload = { ...form, model_name:form.model_name.trim()||null, quantity:form.quantity.trim() || null, unit:form.unit.trim()||null, item_status:form.item_status.trim()||null, purchase_price:form.purchase_price.trim() || null, useful_life_years:form.useful_life_years.trim() || null, acquired_date:form.acquired_date.trim() || null, manager_main:form.manager_main||null, manager_sub:form.manager_sub||null, storage_location:form.storage_location||null, accessories:form.accessories||null, specification:form.specification||null, classification_no:form.classification_no||null, identification_no:form.identification_no||null, photo_url:form.photo_url||null };
+      const { survey_date: surveyDate, ...otherForm } = form;
+      const payload = { ...otherForm, model_name:form.model_name.trim()||null, quantity:form.quantity.trim() || null, unit:form.unit.trim()||null, item_status:form.item_status.trim()||null, purchase_price:form.purchase_price.trim() || null, useful_life_years:form.useful_life_years.trim() || null, acquired_date:form.acquired_date.trim() || null, manager_main:form.manager_main||null, manager_sub:form.manager_sub||null, storage_location:form.storage_location||null, accessories:form.accessories||null, specification:form.specification||null, classification_no:form.classification_no||null, identification_no:form.identification_no||null, photo_url:form.photo_url||null, ...(!editing || surveyDate !== (editing.survey_date || "") ? { survey_date: surveyDate || null } : {}) };
       const res = await fetch(editing ? `/api/items/${editing.id}` : "/api/items", {method:editing?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const body = await res.json(); if (!res.ok) throw new Error(body.error || "저장에 실패했습니다.");
       setEditing(undefined);
@@ -140,6 +152,26 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
       alert(`${body.updated||0}개 물품에 관리책임자를 적용했습니다.`); await load();
     } catch (e) { alert(e instanceof Error ? e.message : "관리책임자 일괄 적용에 실패했습니다."); }
     finally { setBulkManagerSaving(false); }
+  }
+  async function applyBulkSurveyDate() {
+    if (bulkSurveySaving) return;
+    if (!isStoredDate(bulkSurveyDate)) { setBulkSurveyNotice("적용할 조사 일자를 선택해 주세요."); return; }
+    if (!confirm(`${org} 전체 물품의 조사 일자를 ${bulkSurveyDate}로 적용하시겠습니까?\n검색·필터·체크박스 선택과 관계없이 현재 대장 전체에 적용됩니다.`)) return;
+    const sequence = ++bulkSurveySequence.current;
+    setBulkSurveySaving(true); setBulkSurveyNotice("");
+    try {
+      const res = await fetch("/api/items/bulk-survey-date", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organization: org, survey_date: bulkSurveyDate }),
+      });
+      const body = await res.json().catch(() => { throw new Error("조사 일자 일괄 적용에 실패했습니다. 다시 시도해 주세요."); });
+      if (sequence !== bulkSurveySequence.current) return;
+      if (res.status === 401) { location.href = "/admin/login"; return; }
+      if (!res.ok) throw new Error(body.error || "조사 일자 일괄 적용에 실패했습니다.");
+      setBulkSurveyNotice(`${org} 전체 물품의 조사 일자 적용 완료: ${bulkSurveyDate} (변경 ${body.updated || 0}개)`);
+      await reloadItems.current();
+    } catch (error) { if (sequence === bulkSurveySequence.current) setBulkSurveyNotice(error instanceof Error ? error.message : "조사 일자 일괄 적용에 실패했습니다."); }
+    finally { if (sequence === bulkSurveySequence.current) setBulkSurveySaving(false); }
   }
   async function uploadExcel(file?: File) {
     if (!file || excelUploading) return;
@@ -196,11 +228,19 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
           <div className="stats"><div className="card stat"><span>전체 물품 수</span><strong>{items.length}</strong></div><div className="card stat"><span>물품유형 수</span><strong>{allTypes.length}</strong></div><div className="card stat"><span>보관장소 수</span><strong>{locations}</strong></div><div className="card stat"><span>최근 30일 등록</span><strong>{recent}</strong></div></div>
           <div className="card"><div className="toolbar"><strong>최근 등록 물품</strong><div className="grow"/><Link className="btn small" href={`${base}/items`}>전체 보기</Link></div><ItemsTable items={items.slice(0,5)} loading={loading} onEdit={openEdit} compact/></div></>}
         {section==="items"&&<>
-          <div className="page-head"><div><h2>{title}</h2><p>물품의 모든 내부 정보를 조회·수정하고 공개 QR 페이지를 관리합니다.</p></div>
-            <div className="actions" style={{alignItems:"flex-start",gap:8}}><div style={{display:"flex",flexDirection:"column",gap:4}}><div className="actions">
+          <div className="page-head inventory-page-head"><div><h2>{title}</h2><p>물품의 모든 내부 정보를 조회·수정하고 공개 QR 페이지를 관리합니다.</p></div>
+            <div className="actions inventory-bulk-actions"><div className="inventory-bulk-group"><div className="actions">
               <input className="input" style={{width:125}} placeholder="책임자(정)" value={bulkManagerMain} onChange={e=>setBulkManagerMain(e.target.value)}/><input className="input" style={{width:125}} placeholder="책임자(부)" value={bulkManagerSub} onChange={e=>setBulkManagerSub(e.target.value)}/><button className="btn" disabled={bulkManagerSaving} onClick={applyBulkManagers}><Users size={15}/>{bulkManagerSaving?" 적용 중...":" 책임자 일괄 적용"}</button>
-            </div><span style={{fontSize:11,color:"var(--muted)"}}>빈 칸은 기존 값 유지 · 현재 {org} 전체 물품에 적용</span></div><button className="btn primary" onClick={openNew}><Plus size={16}/> 물품 등록</button></div>
+            </div><span className="inventory-bulk-help">빈 칸은 기존 값 유지 · 현재 {org} 전체 물품에 적용</span></div>
+              <div className="inventory-bulk-group"><div className="actions inventory-survey-controls">
+                <label htmlFor="bulk-survey-date">조사 일자</label>
+                <input id="bulk-survey-date" className="input" type="date" min="0100-01-01" max="9999-12-31" value={bulkSurveyDate} disabled={bulkSurveySaving} onChange={e=>{setBulkSurveyDate(e.target.value);setBulkSurveyNotice("");}} aria-describedby="bulk-survey-help"/>
+                <button className="btn" disabled={bulkSurveySaving||!isStoredDate(bulkSurveyDate)} onClick={applyBulkSurveyDate}><CalendarDays size={15}/>{bulkSurveySaving?" 적용 중...":" 조사 일자 일괄 적용"}</button>
+              </div><span id="bulk-survey-help" className="inventory-bulk-help">검색·선택과 관계없이 현재 {org} 전체 물품에 적용</span></div>
+              <button className="btn primary" onClick={openNew}><Plus size={16}/> 물품 등록</button>
+            </div>
           </div>
+          {bulkSurveyNotice&&<p className="inventory-bulk-notice" role="status">{bulkSurveyNotice}</p>}
           <p style={{fontSize:12,color:"var(--muted)",margin:"0 0 12px"}}>엑셀은 관리번호 기준으로 입력한 값만 수정합니다. 취득일자 + 내용연수 도래 시 상태가 자동으로 ‘내용연수 경과’로 바뀝니다.</p>
           <div className="card"><div className="toolbar inventory-toolbar">
             <input className="input" style={{maxWidth:340}} placeholder="관리번호, 품명, 장소, 책임자 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
@@ -234,7 +274,7 @@ function ItemsTable({items,loading,onEdit,compact=false,selectedIds,onToggleSele
 }
 function ItemModal({form,field,editing,close,save,remove,saving,uploading,uploadPhoto}:{form:Form;field:<K extends keyof Form>(key:K,value:Form[K])=>void;editing:InventoryItem|null;close:()=>void;save:()=>void;remove:()=>void;saving:boolean;uploading:boolean;uploadPhoto:(f?:File)=>void}) {
   const fields:Array<[keyof Form,string]>=[
-    ["manager_main","관리책임자(정)"],["manager_sub","관리책임자(부)"],["management_no","관리번호 *"],["item_type","물품유형"],["acquired_date","취득일자"],["item_name","품명"],["model_name","모델명"],["unit","단위"],["quantity","수량"],["item_status","상태"],["purchase_price","구매단가"],["useful_life_years","내용연수"],["storage_location","위치(보관장소)"],["specification","규격"],["classification_no","물품분류번호"],["identification_no","물품식별번호"]
+    ["manager_main","관리책임자(정)"],["manager_sub","관리책임자(부)"],["management_no","관리번호 *"],["item_type","물품유형"],["acquired_date","취득일자"],["survey_date","조사 일자"],["item_name","품명"],["model_name","모델명"],["unit","단위"],["quantity","수량"],["item_status","상태"],["purchase_price","구매단가"],["useful_life_years","내용연수"],["storage_location","위치(보관장소)"],["specification","규격"],["classification_no","물품분류번호"],["identification_no","물품식별번호"]
   ];
   const modified=editing?new Date(editing.updated_at):null;
   const end = useMemo(() => {
@@ -255,7 +295,7 @@ function ItemModal({form,field,editing,close,save,remove,saving,uploading,upload
       {key === "acquired_date" ? <div className="date-entry">
         <input id="item-acquired_date" className="input" value={form.acquired_date} placeholder="YYYY-MM-DD 또는 미상" onChange={e=>field(key,e.target.value)}/>
         <span className="btn date-picker">달력<input type="date" aria-label="달력에서 취득일자 선택" value={isStoredDate(form.acquired_date) ? form.acquired_date : ""} onChange={e=>field(key,e.target.value)}/></span>
-      </div> : <input id={`item-${key}`} className="input" value={key==="item_status"&&expired?EXPIRED_STATUS:form[key]} readOnly={key==="item_status"&&expired} onChange={e=>field(key,e.target.value as never)}/>}
+      </div> : key === "survey_date" ? <input id="item-survey_date" className="input" type="date" min="0100-01-01" max="9999-12-31" value={form.survey_date} onChange={e=>field(key,e.target.value)}/> : <input id={`item-${key}`} className="input" value={key==="item_status"&&expired?EXPIRED_STATUS:form[key]} readOnly={key==="item_status"&&expired} onChange={e=>field(key,e.target.value as never)}/>}
     </div>)}
       <div className="field full"><label>기타구성품</label><textarea className="textarea" rows={3} value={form.accessories} onChange={e=>field("accessories",e.target.value)}/></div><div className="field"><label>소속 물품대장</label><select className="select" value={form.organization} onChange={e=>field("organization",e.target.value as Organization)}><option>CBGC</option><option>CBCKL</option></select></div>
       <div className="field"><label htmlFor="item-photo-url">물품사진</label><input className="input" id="item-photo-url" value={form.photo_url} placeholder="사진 URL 또는 메모" onChange={e=>field("photo_url",e.target.value)}/><div className="actions"><label className="btn"><Upload size={15}/> 사진 선택<input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={e=>{uploadPhoto(e.target.files?.[0]);e.currentTarget.value="";}}/></label><label className="btn"><Camera size={15}/> 카메라 촬영<input type="file" accept="image/*" capture="environment" hidden disabled={uploading} onChange={e=>{uploadPhoto(e.target.files?.[0]);e.currentTarget.value="";}}/></label></div><small>업로드 전 자동으로 250KB 이하로 압축됩니다.</small>{uploading&&<small> 사진 압축 및 업로드 중...</small>}{isPhotoUrl(form.photo_url)&&<ItemPhoto className="preview" src={form.photo_url} alt="물품사진 미리보기" width={160} height={110}/>}</div>

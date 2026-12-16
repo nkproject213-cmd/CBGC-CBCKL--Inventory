@@ -29,6 +29,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     // Older open tabs do not submit the new fields; preserve their stored values.
     const payload = await request.json();
     const data = itemSchema.parse({ ...before, photo_url: before.photo_url ?? before.photo_url_text, ...payload });
+    // Leave the live DB value untouched if an older client omitted this field,
+    // including when a bulk change happens between this read and the update.
+    if (!Object.prototype.hasOwnProperty.call(payload ?? {}, "survey_date")) data.survey_date = undefined;
     const item = await updateItem(id, data);
     if (item && before.photo_url && before.photo_url !== item.photo_url && !item.photo_url_text
       && !isSharedPhotoUrl(before.photo_url) && before.photo_url.includes("blob.vercel-storage.com")) {

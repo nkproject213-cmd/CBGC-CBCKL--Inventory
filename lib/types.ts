@@ -8,6 +8,7 @@ export type InventoryItem = {
   management_no: string;
   item_type: string;
   acquired_date: string | null;
+  survey_date?: string | null;
   item_name: string;
   model_name: string | null;
   purchase_price: number | string | null;

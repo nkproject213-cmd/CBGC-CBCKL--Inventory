@@ -5,13 +5,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import QRCode from "qrcode";
 import { Menu, Save, Printer, Download, RotateCcw, Move, ImagePlus, QrCode, List, ArrowUp, ArrowDown, LogOut, ExternalLink, Pencil, Copy } from "lucide-react";
 import type { InventoryItem, Organization } from "@/lib/types";
-import { BLOCK_KEYS, FIELD_NAMES, LABEL_WIDTH, LABEL_HEIGHT, LABEL_CSS, boundBox, defaultLayout, fitInformation, imageFor, informationHtml, layoutIssues, parseLayout, safeImageUrl, type BlockKey, type Box, type QrLayout, type LabelData } from "@/lib/qr-layout";
+import { BLOCK_KEYS, FIELD_NAMES, LABEL_WIDTH, LABEL_HEIGHT, LABEL_CSS, boundBox, defaultLayout, fitInformation, imageFor, informationGroups, informationHtml, layoutIssues, moveInformationGroup, parseLayout, safeImageUrl, type BlockKey, type Box, type QrLayout, type LabelData } from "@/lib/qr-layout";
 import styles from "./QRManagement.module.css";
 
 type Snapshot = { layout: QrLayout; revision: number; updated_at: string | null };
 type Drag = { key: BlockKey; mode: "move" | "resize"; startX: number; startY: number; box: Box; pixelsPerMm: number; element: HTMLElement };
 const BLOCK_NAMES: Record<BlockKey, string> = { qr: "QR", image: "이미지", info: "정보" };
-const SAMPLE: LabelData = { public_id: "00000000-0000-4000-8000-000000000000", item_name: "미리보기 예시 물품", management_no: "예시-001", specification: "규격", acquired_date: "2026-01-01", storage_location: "보관장소", manager_main: "담당자(정)", manager_sub: "담당자(부)", photo_url: null };
+const SAMPLE: LabelData = { public_id: "00000000-0000-4000-8000-000000000000", item_name: "미리보기 예시 물품", management_no: "예시-001", specification: "규격", acquired_date: "2026-01-01", storage_location: "보관장소", manager_main: "홍길동", manager_sub: "김영희", survey_date: "2026-01-01", photo_url: null };
 const BASE_WIDTH = LABEL_WIDTH * 96 / 25.4;
 const BASE_HEIGHT = LABEL_HEIGHT * 96 / 25.4;
 
@@ -42,6 +42,7 @@ export default function QRManagement({ org }: { org: Organization }) {
   const busy = saving || uploading;
   const dirty = saved !== null && JSON.stringify(layout) !== JSON.stringify(saved.layout);
   const issues = useMemo(() => layoutIssues(layout), [layout]);
+  const fieldGroups = useMemo(() => informationGroups(layout.info.order), [layout.info.order]);
   const current: LabelData = items.find(item => item.public_id === itemId) || items[0] || SAMPLE;
   const image = imageFor(current, layout);
   const base = `/admin/${org.toLowerCase()}`;
@@ -132,9 +133,7 @@ export default function QRManagement({ org }: { org: Organization }) {
     setBox(selected, box);
   }
   function shiftField(index: number, direction: -1 | 1) {
-    const order = [...layout.info.order];
-    [order[index], order[index + direction]] = [order[index + direction], order[index]];
-    setLayout(previous => ({ ...previous, info: { ...previous.info, order } }));
+    setLayout(previous => ({ ...previous, info: { ...previous.info, order: moveInformationGroup(previous.info.order, index, direction) } }));
   }
   async function save() {
     if (!saved || busy) return;
@@ -250,8 +249,12 @@ export default function QRManagement({ org }: { org: Organization }) {
                   {selected === "info" && <div className={styles.extraControls}>
                     <div className={styles.numbers}><label>글자 크기 (pt)<input type="number" min="5" max="12" step="0.1" value={layout.info.fontSize} onChange={e => setLayout(p => ({ ...p, info: { ...p.info, fontSize: Math.max(5, Math.min(12, Number(e.target.value) || 5)) } }))}/></label><label>항목명 너비 (mm)<input type="number" min="8" max="35" step="0.1" value={layout.info.labelWidth} onChange={e => setLayout(p => ({ ...p, info: { ...p.info, labelWidth: Math.max(8, Math.min(35, Number(e.target.value) || 8)) } }))}/></label></div>
                     <label className={styles.check}><input type="checkbox" checked={layout.info.borders} onChange={e => setLayout(p => ({ ...p, info: { ...p.info, borders: e.target.checked } }))}/> 표 테두리 표시</label>
-                    <div className={styles.orderTitle}>정보 순서</div><div className={styles.orderList}>{layout.info.order.map((key, i) => <div key={key}><span>{FIELD_NAMES[key]}</span><button type="button" disabled={i === 0} aria-label={`${FIELD_NAMES[key]} 위로`} onClick={() => shiftField(i, -1)}><ArrowUp size={13}/></button><button type="button" disabled={i === 6} aria-label={`${FIELD_NAMES[key]} 아래로`} onClick={() => shiftField(i, 1)}><ArrowDown size={13}/></button></div>)}</div>
-                    <small>7개 항목이 모두 표시돼. 값은 물품관리에서 수정하고, 빈 값은 -로 출력돼.</small>
+                    <div className={styles.orderTitle}>정보 순서</div><div className={styles.orderList}>{fieldGroups.map((group, i) => {
+                      const key = group[0], paired = key === "manager_main", name = paired ? "관리책임 및 조사 일자" : FIELD_NAMES[key];
+                      return <div key={key}><span>{paired ? <>{FIELD_NAMES.manager_main} · {FIELD_NAMES.manager_sub}<br/><small>{FIELD_NAMES.survey_date}</small></> : name}</span><button type="button" disabled={i === 0} aria-label={`${name} 위로`} onClick={() => shiftField(i, -1)}><ArrowUp size={13}/></button><button type="button" disabled={i === fieldGroups.length - 1} aria-label={`${name} 아래로`} onClick={() => shiftField(i, 1)}><ArrowDown size={13}/></button></div>;
+                    })}</div>
+                    <small>정·부 책임자는 한 줄에, 조사 일자는 바로 아래에 표시돼. 이 두 줄은 함께 이동해.</small>
+                    <small>8개 항목이 총 7줄로 표시돼. 값은 물품관리에서 수정하고, 빈 값은 -로 출력돼.</small>
                   </div>}
                 </fieldset>
                 <div className={styles.resetActions}><button className="btn small" disabled={busy} onClick={() => { const next = defaultLayout(); next.image.source = layout.image.source; next.image.url = layout.image.url; next.image.enabled = layout.image.enabled; setLayout(next); setNotice("기본 배치로 변경했습니다. 저장하면 적용됩니다."); }}><RotateCcw size={13}/> 기본 배치</button><button className="btn small" disabled={busy || !dirty} onClick={() => { if (saved) setLayout(saved.layout); setNotice(""); }}>변경 취소</button></div>
