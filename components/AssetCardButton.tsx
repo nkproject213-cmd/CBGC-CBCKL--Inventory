@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileSpreadsheet, Download, X } from "lucide-react";
 import type { InventoryItem, Organization } from "@/lib/types";
 import { isPhotoUrl } from "@/lib/flexible-fields";
+import { selectAssetCardItems } from "@/lib/asset-card-selection";
 import type { CardPhoto } from "@/lib/asset-cards";
 
 type Disk = { write(bytes: Uint8Array): Promise<void>; close(): Promise<void>; abort(): Promise<void> };
@@ -38,8 +39,9 @@ async function cardPhoto(urlValue:string, signal:AbortSignal):Promise<CardPhoto>
     return {bytes:new Uint8Array(await converted.arrayBuffer()),width:canvas.width,height:canvas.height,extension:"jpg"};
   }finally{bitmap.close();}
 }
-export default function AssetCardButton({org}:{org:Organization}) {
+export default function AssetCardButton({org,selectedItemIds=[],disabled=false}:{org:Organization;selectedItemIds?:readonly string[];disabled?:boolean}) {
   const [open,setOpen]=useState(false),[items,setItems]=useState<InventoryItem[]>([]);
+  const [selectionIds,setSelectionIds]=useState<string[]|null>(null);
   const [loading,setLoading]=useState(false),[running,setRunning]=useState(false);
   const [expired,setExpired]=useState(false),[message,setMessage]=useState("");
   const [progress,setProgress]=useState(0),[report,setReport]=useState("");
@@ -52,22 +54,29 @@ export default function AssetCardButton({org}:{org:Organization}) {
     const abort=new AbortController();setLoading(true);setItems([]);setMessage("");setReport("");
     fetch(`/api/items?org=${org}`,{cache:"no-store",signal:abort.signal}).then(async response=>{
       const body=await response.json();if(!response.ok)throw new Error(body.error||"물품 조회 실패");
-      if(!abort.signal.aborted)setItems((body.items as InventoryItem[]).sort((a,b)=>a.management_no.localeCompare(b.management_no,"ko",{numeric:true})));
+      const targets=selectAssetCardItems(body.items as InventoryItem[],org,selectionIds);
+      if(selectionIds&&targets.length!==selectionIds.length)throw new Error("선택한 물품 중 일부를 찾을 수 없어. 창을 닫고 목록을 새로고침한 뒤 다시 선택해 줘.");
+      if(!abort.signal.aborted)setItems(targets.sort((a,b)=>a.management_no.localeCompare(b.management_no,"ko",{numeric:true})));
     }).catch(error=>{if(!abort.signal.aborted)setMessage(error instanceof Error?error.message:"조회 실패");})
       .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
     return()=>abort.abort();
-  },[open,org]);
+  },[open,org,selectionIds]);
   useEffect(()=>{
     const warn=(event:BeforeUnloadEvent)=>{if(busy.current){event.preventDefault();event.returnValue="";}};
     window.addEventListener("beforeunload",warn);
     return()=>{window.removeEventListener("beforeunload",warn);controller.current?.abort();nextPart.current?.();if(partUrl.current)URL.revokeObjectURL(partUrl.current);};
   },[]);
+  function show(){
+    if(disabled||busy.current)return;
+    const ids=[...new Set(selectedItemIds)];
+    setSelectionIds(ids.length?ids:null);setExpired(false);setItems([]);setLoading(true);setMessage("");setReport("");setProgress(0);setOpen(true);
+  }
   function close(){if(busy.current){controller.current?.abort();nextPart.current?.();}else setOpen(false);}
   function download(url:string,name:string){const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();}
   function savePart(){if(!part)return;download(part.url,part.name);const url=part.url;setTimeout(()=>URL.revokeObjectURL(url),30000);partUrl.current=null;setPart(null);nextPart.current?.();}
   function saveReport(){const url=URL.createObjectURL(new Blob([report],{type:"text/plain;charset=utf-8"}));download(url,`${org}_자산관리카드_생성결과.txt`);setTimeout(()=>URL.revokeObjectURL(url),30000);}
   async function start(){
-    if(busy.current||!selected.length)return;
+    if(busy.current||loading||!selected.length)return;
     const snapshot=selected.map(item=>({...item}));busy.current=true;setRunning(true);setProgress(0);setReport("");setMessage("");
     const abort=new AbortController();controller.current=abort;
     let disk:Disk|null=null,contents:Uint8Array[]=[],partNumber=1,saved=0,photos=0,missing=0;
@@ -107,14 +116,14 @@ export default function AssetCardButton({org}:{org:Organization}) {
     }finally{if(partUrl.current)URL.revokeObjectURL(partUrl.current);partUrl.current=null;nextPart.current=null;setPart(null);busy.current=false;setRunning(false);controller.current=null;}
   }
   return <>
-    <button className="btn" onClick={()=>setOpen(true)}><FileSpreadsheet size={15}/> 자산관리카드 생성</button>
+    <button className="btn" disabled={disabled} onClick={show}><FileSpreadsheet size={15}/> 자산관리카드 생성{selectedItemIds.length?` (선택 ${selectedItemIds.length}개)`:""}</button>
     {open&&<div className="modal-backdrop"><div className="modal" role="dialog" aria-modal="true" aria-label="자산관리카드 생성" style={{maxWidth:660}}>
       <div className="modal-head"><strong>{org} 자산관리카드 생성</strong><button className="btn small" onClick={close}><X size={14}/>{running?"취소":"닫기"}</button></div>
       <div className="modal-body">
         <p>첨부한 <strong>자산관리카드 양식.xlsx</strong>의 표·병합·색상·열 너비를 유지해서 물품마다 시트를 만들어.</p>
         <p style={{fontSize:13}}>관리번호 <strong>CBGC-001 → 시트명·문서번호 CB-1</strong>. 사진은 원본 사진칸에 비율을 유지해 넣고, 등록된 사진이 없으면 공백으로 남겨.</p>
         <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={expired} disabled={running} onChange={e=>setExpired(e.target.checked)}/> 내용연수 경과 물품만 생성</label>
-        <p style={{fontSize:12,color:"var(--muted)"}}>대상은 현재 {org} 대장 전체야. 목록 화면의 검색·체크박스 선택과는 별개이며, 위 옵션으로 경과 물품만 고를 수 있어.</p>
+        <p style={{fontSize:13}}>{selectionIds?<><strong>목록에서 체크한 {selectionIds.length}개 물품만 생성해.</strong> 위 옵션을 켜면 선택한 물품 중 내용연수 경과 물품만 포함해.</>:<>체크한 물품이 없어 현재 <strong>{org} 대장 전체</strong>를 대상으로 해. 일부만 만들려면 이 창을 닫고 목록에서 원하는 물품을 체크해 줘.</>}</p>
         <p style={{fontSize:12,color:"var(--muted)"}}>일렬번호·수리이력은 공백. 감가상각은 원본 수식 기준이며, 감가상각 구역의 전체 높이는 그대로 두고 내용연수에 맞춰 행 수·셀 높이를 조정해. 카드 1개는 A4 1페이지야. 취득원가나 내용연수가 없으면 해당 계산칸은 공백으로 둬. 내용연수가 길수록 해당 구역의 글자가 작아질 수 있어.</p>
         <p style={{fontSize:12,color:"var(--muted)"}}>직접 파일 저장이 지원되면 엑셀 하나로 저장해. 미지원 브라우저는 최대 100개 시트 또는 약 64MB마다 나눠 저장하므로 각 파일의 저장 버튼을 눌러줘. 완료 전 페이지를 닫지 마.</p>
         {loading?<p>물품 불러오는 중...</p>:<p><strong>대상 {selected.length}개</strong> / 사진 등록 {selected.filter(i=>isPhotoUrl(i.photo_url)).length}개</p>}
