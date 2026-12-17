@@ -10,28 +10,31 @@ export const FIELD_NAMES: Record<FieldKey, string> = {
   item_name: "품명", management_no: "관리번호", specification: "규격", acquired_date: "취득일자",
   storage_location: "위치", manager_main: "관리책임(정)", manager_sub: "관리책임(부)", survey_date: "조사 일자",
 };
-const RESPONSIBILITY_FIELDS: readonly FieldKey[] = ["manager_main", "manager_sub", "survey_date"];
+const MANAGER_FIELDS: readonly FieldKey[] = ["manager_main", "manager_sub"];
 /** Version 1 settings used seven fields before survey dates were added. */
 function normalizeFieldOrder(input: unknown): FieldKey[] {
   const legacyKeys = FIELD_KEYS.filter(key => key !== "survey_date");
-  const expected: readonly FieldKey[] = Array.isArray(input) && input.length === legacyKeys.length ? legacyKeys : FIELD_KEYS;
+  const legacy = Array.isArray(input) && input.length === legacyKeys.length;
+  const expected: readonly FieldKey[] = legacy ? legacyKeys : FIELD_KEYS;
   if (!Array.isArray(input) || input.length !== expected.length || new Set(input).size !== expected.length || !expected.every(key => input.includes(key))) {
     throw new Error("정보에는 지정한 8개 항목이 각각 한 번씩 있어야 합니다.");
   }
   const order: FieldKey[] = [];
-  let addedResponsibilities = false;
+  let addedManagers = false;
   for (const key of input as FieldKey[]) {
-    if (key === "survey_date") continue;
     if (key === "manager_main" || key === "manager_sub") {
-      if (!addedResponsibilities) order.push(...RESPONSIBILITY_FIELDS);
-      addedResponsibilities = true;
+      if (!addedManagers) {
+        order.push(...MANAGER_FIELDS);
+        if (legacy) order.push("survey_date");
+      }
+      addedManagers = true;
     } else order.push(key);
   }
   return order;
 }
-/** The paired managers and the survey row always move together. */
+/** The paired managers share a row; the survey date moves independently. */
 export function informationGroups(order: readonly FieldKey[]): FieldKey[][] {
-  return normalizeFieldOrder(order).flatMap(key => key === "manager_main" ? [[...RESPONSIBILITY_FIELDS]] : key === "manager_sub" || key === "survey_date" ? [] : [[key]]);
+  return normalizeFieldOrder(order).flatMap(key => key === "manager_main" ? [[...MANAGER_FIELDS]] : key === "manager_sub" ? [] : [[key]]);
 }
 export function moveInformationGroup(order: readonly FieldKey[], index: number, direction: -1 | 1): FieldKey[] {
   const groups = informationGroups(order), next = index + direction;
@@ -139,8 +142,8 @@ export function informationHtml(item: LabelData, layout: QrLayout): string {
   const managerKeyWidth = Math.min(info.labelWidth, (info.width - (info.borders ? .3 : 0)) * .305);
   const cells = (key: FieldKey) => `<b class="ql-key">${FIELD_NAMES[key]}</b><span class="ql-value" data-field="${key}">${escapeLayoutText(fieldValue(item, key))}</span>`;
   const rows = informationGroups(info.order).map(group => group[0] === "manager_main"
-    ? `<div class="ql-row ql-managers">${cells("manager_main")}${cells("manager_sub")}</div><div class="ql-row ql-survey">${cells("survey_date")}</div>`
-    : `<div class="ql-row">${cells(group[0])}</div>`).join("");
+    ? `<div class="ql-row ql-managers">${cells("manager_main")}${cells("manager_sub")}</div>`
+    : `<div class="ql-row${group[0] === "survey_date" ? " ql-survey" : ""}">${cells(group[0])}</div>`).join("");
   return `<div class="ql-table ${info.borders ? "ql-bordered" : ""}" data-font="${info.fontSize}" style="--ql-key:${info.labelWidth}mm;--ql-manager-key:${managerKeyWidth}mm">${rows}</div>`;
 }
 export const LABEL_CSS = `

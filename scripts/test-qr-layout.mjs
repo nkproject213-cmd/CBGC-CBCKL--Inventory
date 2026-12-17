@@ -17,7 +17,8 @@ assert.equal(FIELD_NAMES.survey_date, '조사 일자');
 for (const mutate of [l=>l.info.x=2, l=>l.qr.width=12, l=>l.qr.height=19, l=>l.image.url='javascript:alert(1)', l=>l.info.order=['item_name'], l=>l.version=2, l=>l.qr.x=NaN, l=>l.info.fontSize=100, l=>l.info.order[6]='item_name', l=>l.info.order[7]='unknown', l=>l.info.order.splice(2,1), l=>l.info.order.push('survey_date')]) {
   const layout = defaultLayout(); mutate(layout); assert.throws(()=>parseLayout(layout));
 }
-const responsibilities = ['manager_main','manager_sub','survey_date'];
+const managers = ['manager_main','manager_sub'];
+const responsibilities = [...managers,'survey_date'];
 for (const order of [FIELD_KEYS.slice(0,7), ['item_name','management_no','storage_location','specification','acquired_date','manager_main','manager_sub']]) {
   const legacy = defaultLayout();
   legacy.info = {...legacy.info, order:[...order], borders:false, fontSize:5.3};
@@ -32,18 +33,24 @@ for (const order of [FIELD_KEYS.slice(0,7), ['item_name','management_no','storag
 }
 const scattered = defaultLayout();
 scattered.info.order = ['survey_date','storage_location','manager_sub','item_name','manager_main','acquired_date','specification','management_no'];
-assert.deepEqual(parseLayout(scattered).info.order, ['storage_location',...responsibilities,'item_name','acquired_date','specification','management_no']);
+assert.deepEqual(parseLayout(scattered).info.order, ['survey_date','storage_location',...managers,'item_name','acquired_date','specification','management_no']);
+assert.deepEqual(parseLayout(parseLayout(scattered)),parseLayout(scattered));
 const legacyScattered = defaultLayout();
 legacyScattered.info.order = scattered.info.order.filter(key=>key!=='survey_date');
-assert.deepEqual(parseLayout(legacyScattered).info.order, parseLayout(scattered).info.order);
+assert.deepEqual(parseLayout(legacyScattered).info.order, ['storage_location',...responsibilities,'item_name','acquired_date','specification','management_no']);
 const groups = informationGroups(FIELD_KEYS);
-assert.equal(groups.length,6);
-assert.deepEqual(groups[5],responsibilities);
+assert.equal(groups.length,7);
+assert.deepEqual(groups[5],managers);
+assert.deepEqual(groups[6],['survey_date']);
 const reordered = moveInformationGroup(FIELD_KEYS,5,-1);
-assert.deepEqual(reordered,[...FIELD_KEYS.slice(0,4),...responsibilities,'storage_location']);
+assert.deepEqual(reordered,[...FIELD_KEYS.slice(0,4),...managers,'storage_location','survey_date']);
 assert.deepEqual(moveInformationGroup(reordered,4,1),FIELD_KEYS);
 assert.deepEqual(moveInformationGroup(FIELD_KEYS,0,-1),FIELD_KEYS);
-assert.deepEqual(moveInformationGroup(FIELD_KEYS,5,1),FIELD_KEYS);
+assert.deepEqual(moveInformationGroup(FIELD_KEYS,6,1),FIELD_KEYS);
+const dateAboveManagers = moveInformationGroup(FIELD_KEYS,6,-1);
+assert.deepEqual(dateAboveManagers,[...FIELD_KEYS.slice(0,5),'survey_date',...managers]);
+assert.deepEqual(moveInformationGroup(FIELD_KEYS,5,1),dateAboveManagers);
+assert.deepEqual(moveInformationGroup(dateAboveManagers,5,1),FIELD_KEYS);
 assert.deepEqual(informationGroups(FIELD_KEYS),groups);
 assert.equal(safeImageUrl('https://user:password@example.com/a.png'),null);
 assert.equal(safeImageUrl('data:image/svg+xml,<svg/>'),null);
@@ -80,6 +87,14 @@ assert(managerRow.includes('관리책임(부)'));
 assert(managerRow.indexOf('data-field="manager_main"') < managerRow.indexOf('data-field="manager_sub"'));
 assert(content.includes(`<div class="ql-row ql-managers">${managerRow}</div><div class="ql-row ql-survey">`));
 assert(content.includes('data-field="survey_date">2026-12-17</span>'));
+const independent = defaultLayout(); independent.info.order = dateAboveManagers;
+const savedIndependent = parseLayout(JSON.parse(JSON.stringify(parseLayout(independent))));
+assert.deepEqual(savedIndependent.info.order,dateAboveManagers,'Saved eight-field layouts preserve the independently moved date');
+for(const html of [informationHtml(item,savedIndependent),renderLayoutDocument('CBGC',[item],qr,savedIndependent)]) {
+  assert(html.indexOf('class="ql-row ql-survey"') < html.indexOf('class="ql-row ql-managers"'),'Preview and print keep the date above the managers');
+  assert.equal((html.match(/class="ql-row ql-survey"/g)||[]).length,1);
+  assert.equal((html.match(/class="ql-row ql-managers"/g)||[]).length,1);
+}
 const longManager = '아주 긴 책임자 이름 & <script>alert("x")</script>';
 const escaped = informationHtml({...item,manager_main:longManager,manager_sub:"보조 '담당자'",survey_date:'<2026-12-17>'},defaultLayout());
 assert(escaped.includes('아주 긴 책임자 이름 &amp; &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;'));
@@ -92,6 +107,6 @@ const imageLayout = defaultLayout(); imageLayout.image.source='custom'; imageLay
 assert(renderLayoutDocument('CBGC',[item],qr,imageLayout).includes('https://example.com/logo.png'));
 imageLayout.image.enabled=false;
 assert(!renderLayoutDocument('CBGC',[item],qr,imageLayout).includes('<img'));
-const reverse = defaultLayout(); reverse.info.order.reverse(); assert.deepEqual(parseLayout(reverse).info.order,[...responsibilities,...FIELD_KEYS.slice(0,5).reverse()]);
+const reverse = defaultLayout(); reverse.info.order.reverse(); assert.deepEqual(parseLayout(reverse).info.order,['survey_date',...managers,...FIELD_KEYS.slice(0,5).reverse()]);
 assert.equal(layoutIssues(defaultLayout()).length,0);
-console.log('QR layout tests passed: eight fields / seven rows, paired managers + survey date, legacy settings migration, grouped ordering, bounds, safe images, long-text escaping, 1,500-item pagination.');
+console.log('QR layout tests passed: eight fields / seven rows, paired managers and independent survey date, saved order roundtrip, legacy settings migration, bounds, safe images, long-text escaping, 1,500-item pagination.');
