@@ -1,6 +1,7 @@
 "use client";
 import ItemPhoto from "@/components/ItemPhoto";
 import Link from "next/link";
+import DeskplanLink from "@/components/DeskplanLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Menu, Plus, Download, Upload, Camera, CalendarDays, Users, LogOut, Pencil, QrCode, ExternalLink, Trash2, X } from "lucide-react";
 import type { InventoryItem, Organization } from "@/lib/types";
@@ -220,7 +221,9 @@ export default function AdminConsole({ org, section }: { org: Organization; sect
     <aside className={`sidebar ${sidebarOpen?"open":""}`}><div className="logo">CBGC · CBCKL<small>통합 물품관리 시스템</small></div><div className="side-label">물품대장 선택</div>
       <div className="org-switch"><Link className={org==="CBGC"?"active":""} href="/admin/cbgc/dashboard">CBGC</Link><Link className={org==="CBCKL"?"active":""} href="/admin/cbckl/dashboard">CBCKL</Link></div>
       <div className="side-label">관리 메뉴</div><nav className="side-menu"><Link className={section==="dashboard"?"active":""} href={`${base}/dashboard`}>대시보드</Link><Link className={section==="items"?"active":""} href={`${base}/items`}>물품관리</Link><button onClick={openNew}><Plus size={16}/> 물품등록</button><Link href={`${base}/qr`}>QR 관리</Link><button onClick={excel}><Download size={16}/> Excel 다운로드</button></nav>
-      <div className="side-bottom"><div className="current-org"><span>현재 물품대장</span><strong>{org}</strong></div><button className="btn block" onClick={logout}><LogOut size={15}/> 로그아웃</button></div>
+      <div className="side-bottom">
+        <DeskplanLink />
+        <div className="current-org"><span>현재 물품대장</span><strong>{org}</strong></div><button className="btn block" onClick={logout}><LogOut size={15}/> 로그아웃</button></div>
     </aside>
     <main className="main"><header className="topbar"><div style={{display:"flex",alignItems:"center",gap:10}}><button className="mobile-toggle" onClick={()=>setSidebarOpen(!sidebarOpen)}><Menu/></button><h1>{title}</h1></div><span className="badge">{org} 관리자</span></header>
       <div className="content">

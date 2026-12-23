@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import DeskplanLink from "@/components/DeskplanLink";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type MouseEvent } from "react";
 import QRCode from "qrcode";
 import { Menu, Save, Printer, Download, RotateCcw, Move, ImagePlus, QrCode, List, ArrowUp, ArrowDown, LogOut, ExternalLink, Pencil, Copy } from "lucide-react";
@@ -190,7 +191,9 @@ export default function QRManagement({ org }: { org: Organization }) {
       <div className="org-switch"><Link onClick={leave} className={org === "CBGC" ? "active" : ""} href="/admin/cbgc/qr">CBGC</Link><Link onClick={leave} className={org === "CBCKL" ? "active" : ""} href="/admin/cbckl/qr">CBCKL</Link></div>
       <div className="side-label">관리 메뉴</div>
       <nav className="side-menu"><Link onClick={leave} href={`${base}/dashboard`}>대시보드</Link><Link onClick={leave} href={`${base}/items`}>물품관리</Link><Link onClick={leave} className="active" href={`${base}/qr`}>QR 관리</Link><a href={`/api/export?org=${org}`}><Download size={16}/> Excel 다운로드</a></nav>
-      <div className="side-bottom"><div className="current-org"><span>현재 물품대장</span><strong>{org}</strong></div><button className="btn block" onClick={logout}><LogOut size={15}/> 로그아웃</button></div>
+      <div className="side-bottom">
+        <DeskplanLink />
+        <div className="current-org"><span>현재 물품대장</span><strong>{org}</strong></div><button className="btn block" onClick={logout}><LogOut size={15}/> 로그아웃</button></div>
     </aside>
     <main className="main">
       <header className="topbar"><div className={styles.titleLine}><button className="mobile-toggle" aria-label="메뉴" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu/></button><h1>{org} QR 관리</h1></div><span className="badge">{org} 관리자</span></header>
